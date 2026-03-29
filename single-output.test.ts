@@ -65,6 +65,24 @@ describe("finalizeSingleOutput", () => {
 		assert.equal(fs.readFileSync(outputPath, "utf-8"), fullOutput);
 	});
 
+	it("publishes from a dedicated result artifact when present", () => {
+		const dir = fs.mkdtempSync(path.join(os.tmpdir(), "pi-subagents-output-test-"));
+		tempDirs.push(dir);
+		const outputPath = path.join(dir, "review.md");
+		const resultArtifactPath = path.join(dir, "result.md");
+		fs.writeFileSync(resultArtifactPath, "rich report from result artifact", "utf-8");
+
+		const result = finalizeSingleOutput({
+			fullOutput: "Done — findings written.",
+			outputPath,
+			exitCode: 0,
+			resultArtifactPath,
+		});
+
+		assert.match(result.displayOutput, /📄 Output saved to:/);
+		assert.equal(fs.readFileSync(outputPath, "utf-8"), "rich report from result artifact");
+	});
+
 	it("preserves agent-written output created during the run", () => {
 		const dir = fs.mkdtempSync(path.join(os.tmpdir(), "pi-subagents-output-test-"));
 		tempDirs.push(dir);

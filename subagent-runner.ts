@@ -5,7 +5,7 @@ import * as path from "node:path";
 import { pathToFileURL } from "node:url";
 import { appendJsonl, getArtifactPaths } from "./artifacts.js";
 import { getPiSpawnCommand } from "./pi-spawn.js";
-import { persistSingleOutput } from "./single-output.js";
+import { captureSingleResultArtifact, persistSingleOutput } from "./single-output.js";
 import {
 	type ArtifactConfig,
 	type ArtifactPaths,
@@ -310,21 +310,32 @@ async function runSingleStep(
 		}
 	}
 
+	const stepStartedAt = Date.now();
 	const result = await runPiStreaming(args, step.cwd ?? ctx.cwd, ctx.outputFile, env, ctx.piPackageRoot);
 	cleanupTempDir(tempDir);
 
 	const output = (result.stdout || "").trim();
 	let outputForSummary = output;
+	if (artifactPaths?.resultPath && step.outputPath) {
+		captureSingleResultArtifact(artifactPaths.resultPath, step.outputPath, stepStartedAt);
+	}
 	if (step.outputPath && result.exitCode === 0) {
-		const persisted = persistSingleOutput(step.outputPath, output);
-		if (persisted.savedPath) {
+		const hasResultArtifact = artifactPaths?.resultPath && fs.existsSync(artifactPaths.resultPath) && fs.statSync(artifactPaths.resultPath).size > 0;
+		if (hasResultArtifact) {
 			outputForSummary = output
-				? `${output}\n\n📄 Output saved to: ${persisted.savedPath}`
-				: `📄 Output saved to: ${persisted.savedPath}`;
-		} else if (persisted.error) {
-			outputForSummary = output
-				? `${output}\n\n⚠️ Failed to save output to: ${step.outputPath}\n${persisted.error}`
-				: `⚠️ Failed to save output to: ${step.outputPath}\n${persisted.error}`;
+				? `${output}\n\n📄 Output saved to: ${step.outputPath}`
+				: `📄 Output saved to: ${step.outputPath}`;
+		} else {
+			const persisted = persistSingleOutput(step.outputPath, output);
+			if (persisted.savedPath) {
+				outputForSummary = output
+					? `${output}\n\n📄 Output saved to: ${persisted.savedPath}`
+					: `📄 Output saved to: ${persisted.savedPath}`;
+			} else if (persisted.error) {
+				outputForSummary = output
+					? `${output}\n\n⚠️ Failed to save output to: ${step.outputPath}\n${persisted.error}`
+					: `⚠️ Failed to save output to: ${step.outputPath}\n${persisted.error}`;
+			}
 		}
 	}
 

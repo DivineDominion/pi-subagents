@@ -130,6 +130,7 @@ export interface Details {
 export interface ArtifactPaths {
 	inputPath: string;
 	outputPath: string;
+	resultPath: string;
 	jsonlPath: string;
 	metadataPath: string;
 }

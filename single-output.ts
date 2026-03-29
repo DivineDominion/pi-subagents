@@ -19,6 +19,15 @@ export function injectSingleOutputInstruction(task: string, outputPath: string |
 	return `${task}\n\n---\n**Output:** Write your findings to: ${outputPath}`;
 }
 
+function hasNonEmptyFile(filePath: string): boolean {
+	try {
+		const stat = fs.statSync(filePath);
+		return stat.isFile() && stat.size > 0;
+	} catch {
+		return false;
+	}
+}
+
 function wasOutputWrittenDuringRun(outputPath: string, runStartedAt?: number): boolean {
 	if (!runStartedAt) return false;
 	try {
@@ -28,6 +37,26 @@ function wasOutputWrittenDuringRun(outputPath: string, runStartedAt?: number): b
 	} catch {
 		return false;
 	}
+}
+
+function copyFileOutput(sourcePath: string, outputPath: string): { savedPath?: string; error?: string } {
+	try {
+		fs.mkdirSync(path.dirname(outputPath), { recursive: true });
+		fs.copyFileSync(sourcePath, outputPath);
+		return { savedPath: outputPath };
+	} catch (err) {
+		return { error: err instanceof Error ? err.message : String(err) };
+	}
+}
+
+export function captureSingleResultArtifact(
+	resultArtifactPath: string | undefined,
+	sourcePath: string | undefined,
+	runStartedAt?: number,
+): { capturedPath?: string; error?: string } {
+	if (!resultArtifactPath || !sourcePath) return {};
+	if (!wasOutputWrittenDuringRun(sourcePath, runStartedAt)) return {};
+	return copyFileOutput(sourcePath, resultArtifactPath);
 }
 
 export function persistSingleOutput(
@@ -50,9 +79,21 @@ export function finalizeSingleOutput(params: {
 	outputPath?: string;
 	exitCode: number;
 	runStartedAt?: number;
+	resultArtifactPath?: string;
 }): { displayOutput: string; savedPath?: string; saveError?: string } {
 	let displayOutput = params.truncatedOutput || params.fullOutput;
 	if (params.outputPath && params.exitCode === 0) {
+		if (params.resultArtifactPath && hasNonEmptyFile(params.resultArtifactPath)) {
+			const save = copyFileOutput(params.resultArtifactPath, params.outputPath);
+			if (save.savedPath) {
+				displayOutput += `\n\n📄 Output saved to: ${save.savedPath}`;
+				return { displayOutput, savedPath: save.savedPath };
+			}
+			if (save.error) {
+				displayOutput += `\n\n⚠️ Failed to save output to: ${params.outputPath}\n${save.error}`;
+				return { displayOutput, saveError: save.error };
+			}
+		}
 		if (wasOutputWrittenDuringRun(params.outputPath, params.runStartedAt)) {
 			displayOutput += `\n\n📄 Output saved to: ${params.outputPath}`;
 			return { displayOutput, savedPath: params.outputPath };

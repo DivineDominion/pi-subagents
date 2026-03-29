@@ -22,7 +22,7 @@ import {
 import { discoverAvailableSkills, normalizeSkillInput } from "./skills.js";
 import { executeAsyncChain, executeAsyncSingle, isAsyncAvailable } from "./async-execution.js";
 import { createForkContextResolver } from "./fork-context.js";
-import { finalizeSingleOutput, injectSingleOutputInstruction, resolveSingleOutputPath } from "./single-output.js";
+import { captureSingleResultArtifact, finalizeSingleOutput, injectSingleOutputInstruction, resolveSingleOutputPath } from "./single-output.js";
 import { getFinalOutput, mapConcurrent } from "./utils.js";
 import {
 	type AgentProgress,
@@ -722,12 +722,16 @@ async function runSinglePath(data: ExecutionContextData, deps: ExecutorDeps): Pr
 	if (r.artifactPaths) allArtifactPaths.push(r.artifactPaths);
 
 	const fullOutput = getFinalOutput(r.messages);
+	if (r.artifactPaths?.resultPath && outputPath) {
+		captureSingleResultArtifact(r.artifactPaths.resultPath, outputPath, runStartedAt);
+	}
 	const finalizedOutput = finalizeSingleOutput({
 		fullOutput,
 		truncatedOutput: r.truncation?.text,
 		outputPath,
 		exitCode: r.exitCode,
 		runStartedAt,
+		resultArtifactPath: r.artifactPaths?.resultPath,
 	});
 
 	if (r.exitCode !== 0)
