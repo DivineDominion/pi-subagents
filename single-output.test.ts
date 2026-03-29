@@ -65,6 +65,44 @@ describe("finalizeSingleOutput", () => {
 		assert.equal(fs.readFileSync(outputPath, "utf-8"), fullOutput);
 	});
 
+	it("preserves agent-written output created during the run", () => {
+		const dir = fs.mkdtempSync(path.join(os.tmpdir(), "pi-subagents-output-test-"));
+		tempDirs.push(dir);
+		const outputPath = path.join(dir, "review.md");
+		const runStartedAt = Date.now() - 1000;
+		fs.writeFileSync(outputPath, "rich report from write tool", "utf-8");
+
+		const result = finalizeSingleOutput({
+			fullOutput: "Done — findings written.",
+			outputPath,
+			exitCode: 0,
+			runStartedAt,
+		});
+
+		assert.match(result.displayOutput, /📄 Output saved to:/);
+		assert.equal(fs.readFileSync(outputPath, "utf-8"), "rich report from write tool");
+	});
+
+	it("overwrites stale pre-existing output files from before the run", () => {
+		const dir = fs.mkdtempSync(path.join(os.tmpdir(), "pi-subagents-output-test-"));
+		tempDirs.push(dir);
+		const outputPath = path.join(dir, "review.md");
+		fs.writeFileSync(outputPath, "stale content", "utf-8");
+		const staleTime = new Date(Date.now() - 60_000);
+		fs.utimesSync(outputPath, staleTime, staleTime);
+		const runStartedAt = Date.now() - 1000;
+
+		const result = finalizeSingleOutput({
+			fullOutput: "fresh response",
+			outputPath,
+			exitCode: 0,
+			runStartedAt,
+		});
+
+		assert.match(result.displayOutput, /📄 Output saved to:/);
+		assert.equal(fs.readFileSync(outputPath, "utf-8"), "fresh response");
+	});
+
 	it("does not write output file on failed runs", () => {
 		const dir = fs.mkdtempSync(path.join(os.tmpdir(), "pi-subagents-output-test-"));
 		tempDirs.push(dir);

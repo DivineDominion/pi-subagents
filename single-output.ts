@@ -19,6 +19,17 @@ export function injectSingleOutputInstruction(task: string, outputPath: string |
 	return `${task}\n\n---\n**Output:** Write your findings to: ${outputPath}`;
 }
 
+function wasOutputWrittenDuringRun(outputPath: string, runStartedAt?: number): boolean {
+	if (!runStartedAt) return false;
+	try {
+		const stat = fs.statSync(outputPath);
+		if (!stat.isFile() || stat.size === 0) return false;
+		return stat.mtimeMs >= runStartedAt;
+	} catch {
+		return false;
+	}
+}
+
 export function persistSingleOutput(
 	outputPath: string | undefined,
 	fullOutput: string,
@@ -38,9 +49,14 @@ export function finalizeSingleOutput(params: {
 	truncatedOutput?: string;
 	outputPath?: string;
 	exitCode: number;
+	runStartedAt?: number;
 }): { displayOutput: string; savedPath?: string; saveError?: string } {
 	let displayOutput = params.truncatedOutput || params.fullOutput;
 	if (params.outputPath && params.exitCode === 0) {
+		if (wasOutputWrittenDuringRun(params.outputPath, params.runStartedAt)) {
+			displayOutput += `\n\n📄 Output saved to: ${params.outputPath}`;
+			return { displayOutput, savedPath: params.outputPath };
+		}
 		const save = persistSingleOutput(params.outputPath, params.fullOutput);
 		if (save.savedPath) {
 			displayOutput += `\n\n📄 Output saved to: ${save.savedPath}`;

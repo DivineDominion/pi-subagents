@@ -693,6 +693,7 @@ async function runSinglePath(data: ExecutionContextData, deps: ExecutorDeps): Pr
 	const cleanTask = task;
 	const outputPath = resolveSingleOutputPath(effectiveOutput, ctx.cwd, params.cwd);
 	task = injectSingleOutputInstruction(task, outputPath);
+	const runStartedAt = Date.now();
 
 	let effectiveSkills: string[] | undefined;
 	if (skillOverride === false) {
@@ -726,6 +727,7 @@ async function runSinglePath(data: ExecutionContextData, deps: ExecutorDeps): Pr
 		truncatedOutput: r.truncation?.text,
 		outputPath,
 		exitCode: r.exitCode,
+		runStartedAt,
 	});
 
 	if (r.exitCode !== 0)
