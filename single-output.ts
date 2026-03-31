@@ -80,28 +80,38 @@ export function finalizeSingleOutput(params: {
 	exitCode: number;
 	runStartedAt?: number;
 	resultArtifactPath?: string;
-}): { displayOutput: string; savedPath?: string; saveError?: string } {
+}): {
+	displayOutput: string;
+	savedPath?: string;
+	saveError?: string;
+	outputSource?: "text" | "result_artifact" | "agent_written";
+} {
 	let displayOutput = params.truncatedOutput || params.fullOutput;
 	if (params.outputPath && params.exitCode === 0) {
+		// Check agent_written first: if the agent wrote directly to outputPath during the run,
+		// that is the authoritative source regardless of whether captureSingleResultArtifact
+		// also copied it into resultArtifactPath for archival.
+		if (wasOutputWrittenDuringRun(params.outputPath, params.runStartedAt)) {
+			displayOutput += `\n\n📄 Output saved to: ${params.outputPath}`;
+			return { displayOutput, savedPath: params.outputPath, outputSource: "agent_written" };
+		}
+		// Then check the result artifact (populated by a mechanism independent of outputPath,
+		// e.g. future run-infrastructure support for a dedicated *_result.md source).
 		if (params.resultArtifactPath && hasNonEmptyFile(params.resultArtifactPath)) {
 			const save = copyFileOutput(params.resultArtifactPath, params.outputPath);
 			if (save.savedPath) {
 				displayOutput += `\n\n📄 Output saved to: ${save.savedPath}`;
-				return { displayOutput, savedPath: save.savedPath };
+				return { displayOutput, savedPath: save.savedPath, outputSource: "result_artifact" };
 			}
 			if (save.error) {
 				displayOutput += `\n\n⚠️ Failed to save output to: ${params.outputPath}\n${save.error}`;
 				return { displayOutput, saveError: save.error };
 			}
 		}
-		if (wasOutputWrittenDuringRun(params.outputPath, params.runStartedAt)) {
-			displayOutput += `\n\n📄 Output saved to: ${params.outputPath}`;
-			return { displayOutput, savedPath: params.outputPath };
-		}
 		const save = persistSingleOutput(params.outputPath, params.fullOutput);
 		if (save.savedPath) {
 			displayOutput += `\n\n📄 Output saved to: ${save.savedPath}`;
-			return { displayOutput, savedPath: save.savedPath };
+			return { displayOutput, savedPath: save.savedPath, outputSource: "text" };
 		}
 		if (save.error) {
 			displayOutput += `\n\n⚠️ Failed to save output to: ${params.outputPath}\n${save.error}`;

@@ -734,6 +734,10 @@ async function runSinglePath(data: ExecutionContextData, deps: ExecutorDeps): Pr
 		resultArtifactPath: r.artifactPaths?.resultPath,
 	});
 
+	// Attach source-aware metadata to the result for rendering
+	if (finalizedOutput.outputSource) r.outputSource = finalizedOutput.outputSource;
+	if (finalizedOutput.savedPath) r.publishedPath = finalizedOutput.savedPath;
+
 	if (r.exitCode !== 0)
 		return {
 			content: [{ type: "text", text: r.error || "Failed" }],

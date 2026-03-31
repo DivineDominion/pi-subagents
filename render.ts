@@ -106,8 +106,15 @@ function extractOutputTarget(task: string): string | undefined {
 	return undefined;
 }
 
-function hasEmptyTextOutputWithoutOutputTarget(task: string, output: string): boolean {
+function hasEmptyTextOutputWithoutOutputTarget(
+	task: string,
+	output: string,
+	outputSource?: string,
+): boolean {
 	if (output.trim()) return false;
+	// If the output was published from a dedicated artifact or agent-written file,
+	// empty assistant text is expected and should not trigger a warning.
+	if (outputSource === "result_artifact" || outputSource === "agent_written") return false;
 	return !extractOutputTarget(task);
 }
 
@@ -270,9 +277,27 @@ export function renderSubagentResult(
 			c.addChild(new Text(truncLine(theme.fg("dim", `Session: ${shortenPath(r.sessionFile)}`), w), 0, 0));
 		}
 
-		if (r.artifactPaths) {
+		// Source-aware output display for direct single runs
+		if (r.publishedPath || r.artifactPaths) {
 			c.addChild(new Spacer(1));
-			c.addChild(new Text(truncLine(theme.fg("dim", `Artifacts: ${shortenPath(r.artifactPaths.outputPath)}`), w), 0, 0));
+			if (r.publishedPath) {
+				c.addChild(new Text(truncLine(theme.fg("dim", `Published: ${shortenPath(r.publishedPath)}`), w), 0, 0));
+			}
+			if (r.outputSource) {
+				const sourceLabel =
+					r.outputSource === "result_artifact"
+						? "result artifact"
+						: r.outputSource === "agent_written"
+							? "agent-written output"
+							: "assistant response";
+				c.addChild(new Text(truncLine(theme.fg("dim", `Source: ${sourceLabel}`), w), 0, 0));
+			}
+			if (r.artifactPaths) {
+				if (r.artifactPaths.resultPath) {
+					c.addChild(new Text(truncLine(theme.fg("dim", `Result artifact: ${shortenPath(r.artifactPaths.resultPath)}`), w), 0, 0));
+				}
+				c.addChild(new Text(truncLine(theme.fg("dim", `Text log: ${shortenPath(r.artifactPaths.outputPath)}`), w), 0, 0));
+			}
 		}
 		return c;
 	}
@@ -283,7 +308,7 @@ export function renderSubagentResult(
 	const hasEmptyWithoutTarget = d.results.some((r) =>
 		r.exitCode === 0
 		&& r.progress?.status !== "running"
-		&& hasEmptyTextOutputWithoutOutputTarget(r.task, getFinalOutput(r.messages)),
+		&& hasEmptyTextOutputWithoutOutputTarget(r.task, getFinalOutput(r.messages), r.outputSource),
 	);
 	const icon = hasRunning
 		? theme.fg("warning", "...")
@@ -337,7 +362,7 @@ export function renderSubagentResult(
 					const isComplete = result && result.exitCode === 0 && result.progress?.status !== "running";
 					const isEmptyWithoutTarget = Boolean(result)
 						&& Boolean(isComplete)
-						&& hasEmptyTextOutputWithoutOutputTarget(result.task, getFinalOutput(result.messages));
+						&& hasEmptyTextOutputWithoutOutputTarget(result.task, getFinalOutput(result.messages), result.outputSource);
 					const isCurrent = i === (d.currentStepIndex ?? d.results.length);
 					const stepIcon = isFailed
 						? theme.fg("error", "✗")
@@ -400,7 +425,7 @@ export function renderSubagentResult(
 			? theme.fg("warning", "●")
 			: r.exitCode !== 0
 				? theme.fg("error", "✗")
-				: hasEmptyTextOutputWithoutOutputTarget(r.task, resultOutput)
+				: hasEmptyTextOutputWithoutOutputTarget(r.task, resultOutput, r.outputSource)
 					? theme.fg("warning", "⚠")
 					: theme.fg("success", "✓");
 		const stats = rProg ? ` | ${rProg.toolCount} tools, ${formatDuration(rProg.durationMs)}` : "";
@@ -416,7 +441,7 @@ export function renderSubagentResult(
 			: r.task;
 		c.addChild(new Text(truncLine(theme.fg("dim", `    task: ${taskPreview}`), w), 0, 0));
 
-		const outputTarget = extractOutputTarget(r.task);
+		const outputTarget = r.publishedPath || extractOutputTarget(r.task);
 		if (outputTarget) {
 			c.addChild(new Text(truncLine(theme.fg("dim", `    output: ${outputTarget}`), w), 0, 0));
 		}

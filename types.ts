@@ -97,6 +97,10 @@ export interface SingleResult {
 	progressSummary?: ProgressSummary;
 	artifactPaths?: ArtifactPaths;
 	truncation?: TruncationResult;
+	/** Source of the published output file for direct single-agent runs */
+	outputSource?: "text" | "result_artifact" | "agent_written";
+	/** Actual destination path of the published output file */
+	publishedPath?: string;
 }
 
 export interface Details {
